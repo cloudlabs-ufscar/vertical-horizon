@@ -32,6 +32,7 @@ from openstack.compute.v2 import flavor as flavor_resource
 from openstack.compute.v2 import hypervisor as hypervisor_resource
 from openstack.compute.v2 import keypair as keypair_resource
 from openstack.compute.v2 import service as service_resource
+from openstack import exceptions as sdk_exceptions
 from openstack.test import fakes
 
 from horizon import exceptions as horizon_exceptions
@@ -645,6 +646,63 @@ class ComputeApiTests(test.APIMockTestCase):
         }
         self._test_server_create(extra_kwargs=kwargs,
                                  expected_kwargs={'nics': 'auto'})
+
+
+class VerticalScalingApiTests(test.APIMockTestCase):
+
+    def _response(self, status, body=None):
+        resp = mock.Mock(status_code=status, headers={}, reason='reason',
+                         text='{}', url='http://nova/servers/x')
+        resp.json.return_value = body or {}
+        return resp
+
+    @mock.patch.object(api._nova, 'computeclient')
+    @mock.patch.object(api.nova, 'get_microversion', return_value='2.105')
+    def test_server_vcpus(self, mock_microversion, mock_compute):
+        mock_compute.return_value.get.return_value = self._response(
+            200, {'server': {'vcpus_current': 3, 'vcpus_min': 2,
+                             'vcpus_max': 8, 'name': 'x'}})
+        self.assertEqual(
+            {'vcpus_current': 3, 'vcpus_min': 2, 'vcpus_max': 8},
+            api.nova.server_vcpus(self.request, 'sid'))
+        mock_compute.return_value.get.assert_called_once_with(
+            '/servers/sid', microversion='2.105')
+
+    @mock.patch.object(api.nova, 'get_microversion', return_value=None)
+    def test_server_vcpus_api_too_old(self, mock_microversion):
+        self.assertIsNone(api.nova.server_vcpus(self.request, 'sid'))
+
+    @mock.patch.object(api._nova, 'computeclient')
+    @mock.patch.object(api.nova, 'get_microversion', return_value='2.105')
+    def test_server_set_vcpus(self, mock_microversion, mock_compute):
+        mock_compute.return_value.post.return_value = self._response(202)
+        api.nova.server_set_vcpus(self.request, 'sid', '4')
+        mock_compute.return_value.post.assert_called_once_with(
+            '/servers/sid/action', json={'setVcpus': {'vcpus': 4}},
+            microversion='2.105')
+
+    @mock.patch.object(api._nova, 'computeclient')
+    @mock.patch.object(api.nova, 'get_microversion', return_value='2.105')
+    def test_server_set_vcpus_http_error_raises(self, mock_microversion,
+                                                mock_compute):
+        # e.g. 409 when the compute host has no VCPU capacity left
+        mock_compute.return_value.post.return_value = self._response(409)
+        self.assertRaises(sdk_exceptions.HttpException,
+                          api.nova.server_set_vcpus, self.request, 'sid', 8)
+
+    @mock.patch.object(api.nova, 'get_microversion', return_value=None)
+    def test_server_set_vcpus_api_too_old(self, mock_microversion):
+        self.assertRaises(horizon_exceptions.NotAvailable,
+                          api.nova.server_set_vcpus, self.request, 'sid', 4)
+
+    def test_flavor_vcpus_max_from_extras(self):
+        self.assertEqual(8, api.nova.flavor_vcpus_max_from_extras(
+            2, {'hw:vcpus_max': '8'}))
+        self.assertIsNone(api.nova.flavor_vcpus_max_from_extras(
+            2, {'hw:vcpus_max': '2'}))
+        self.assertIsNone(api.nova.flavor_vcpus_max_from_extras(2, {}))
+        self.assertIsNone(api.nova.flavor_vcpus_max_from_extras(
+            2, {'hw:vcpus_max': 'x'}))
 
 
 class FlavorApiTests(test.APIMockTestCase):
