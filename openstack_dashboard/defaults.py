@@ -475,6 +475,18 @@ OPENSTACK_NEUTRON_NETWORK = {
 # a performance issue in the project instance table in large deployments.
 OPENSTACK_INSTANCE_RETRIEVE_IP_ADDRESSES = True
 
+# Vertical scaling (live vCPU change of instances of flavors with the
+# hw:vcpus_max extra spec, compute API microversion 2.105). When enabled the
+# instances table offers the "Change vCPUs" action for vertical instances,
+# the instance detail shows the current/min/max vCPUs and the Admin panel
+# "Vertical Flavors" is available. The UI also checks that the compute API
+# supports the microversion.
+OPENSTACK_NOVA_VERTICAL_SCALING = True
+
+# Optional cap of the maximum vCPUs accepted by the "Vertical Flavors" panel,
+# mirroring nova's [compute] max_vcpus_per_instance (0: no cap).
+VERTICAL_SCALING_MAX_VCPUS = 0
+
 # This setting controls whether SimpleTenantUsage nova API is used in the usage
 # overview. According to feedbacks to the horizon team, the usage of
 # SimpleTenantUsage can cause performance issues in the nova API in larger

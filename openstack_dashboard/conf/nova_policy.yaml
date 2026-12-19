@@ -2173,6 +2173,12 @@
 # Intended scope(s): project
 #"os_compute_api:servers:trigger_crash_dump": "rule:project_member_or_admin"
 
+# Change the vCPUs of a server of a vertical flavor (hw:vcpus_max) live,
+# within the flavor limits
+# POST  /servers/{server_id}/action (setVcpus)
+# Intended scope(s): project
+#"os_compute_api:servers:set_vcpus": "rule:project_member_or_admin"
+
 # Show details for an in-progress live migration for a given server
 # GET  /servers/{server_id}/migrations/{migration_id}
 # Intended scope(s): project

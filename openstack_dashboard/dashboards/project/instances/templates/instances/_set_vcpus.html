@@ -1,0 +1,26 @@
+{% extends "horizon/common/_modal_form.html" %}
+{% load i18n %}
+
+{% block form_id %}set_vcpus_form{% endblock %}
+
+{% block form_action %}{% url "horizon:project:instances:set_vcpus" instance_id %}{% endblock %}
+
+{% block modal_id %}set_vcpus_modal{% endblock %}
+{% block modal-header %}{% trans "Change vCPUs" %}{% endblock %}
+
+{% block modal-body %}
+<div class="left">
+  <fieldset>
+    {% include "horizon/common/_form_fields.html" %}
+  </fieldset>
+</div>
+<div class="right">
+  <p>{% blocktrans with current=vcpus.vcpus_current min=vcpus.vcpus_min max=vcpus.vcpus_max %}The instance has {{ current }} vCPUs now and can have from {{ min }} to {{ max }} vCPUs live, without reboot.{% endblocktrans %}</p>
+  <p>{% trans "Growing fails if the project quota of cores or the capacity of the compute host is exceeded. The guest OS must bring the new vCPUs online (udev rule for CPU hotplug)." %}</p>
+</div>
+{% endblock %}
+
+{% block modal-footer %}
+  <a href="{% url "horizon:project:instances:index" %}" class="btn btn-default cancel">{% trans "Cancel" %}</a>
+  <input class="btn btn-primary" type="submit" id="set_vcpus_button" value="{% trans "Change vCPUs" %}" />
+{% endblock %}

@@ -2537,6 +2537,15 @@
     path: /servers/{server_id}/action (trigger_crash_dump)
   scope_types:
   - project
+- check_str: rule:project_member_or_admin
+  description: Change the vCPUs of a server of a vertical flavor (hw:vcpus_max)
+    live, within the flavor limits
+  name: os_compute_api:servers:set_vcpus
+  operations:
+  - method: POST
+    path: /servers/{server_id}/action (setVcpus)
+  scope_types:
+  - project
 - check_str: rule:context_is_admin
   description: Show details for an in-progress live migration for a given server
   name: os_compute_api:servers:migrations:show

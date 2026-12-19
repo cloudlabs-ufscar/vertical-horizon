@@ -22,6 +22,7 @@ import collections
 import logging
 from operator import attrgetter
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from novaclient import api_versions
@@ -400,6 +401,75 @@ def flavor_get_extras(request, flavor_id, raw=False, flavor=None):
         return extras
     return [FlavorExtraSpec(flavor_id, key, value) for
             key, value in extras.items()]
+
+
+# Vertical scaling (live vCPU change, compute API microversion 2.105).
+# The flavor vcpus is the minimum (boot) and hw:vcpus_max the maximum.
+VCPUS_MAX_SPEC = 'hw:vcpus_max'
+VCPUS_PLACEMENT_SPEC = 'hw:vcpus_placement'
+
+
+def vertical_scaling_supported(request):
+    """Whether vertical scaling is enabled and the compute API supports it."""
+    if not settings.OPENSTACK_NOVA_VERTICAL_SCALING:
+        return False
+    try:
+        return is_feature_available(request, ('vertical_scaling',))
+    except Exception:
+        return False
+
+
+def flavor_vcpus_max_from_extras(vcpus, extras):
+    """Return hw:vcpus_max if it makes the flavor vertical, else None."""
+    try:
+        vcpus_max = int((extras or {}).get(VCPUS_MAX_SPEC))
+    except (TypeError, ValueError):
+        return None
+    return vcpus_max if vcpus_max > int(vcpus) else None
+
+
+@profiler.trace
+@memoized.memoized
+def flavor_vcpus_limits(request, flavor_id):
+    """Return (vcpus_min, vcpus_max) of a vertical flavor, or None."""
+    flavor = flavor_get(request, flavor_id, get_extras=True)
+    extras = _flavor_extra_specs(request, flavor)
+    vcpus_max = flavor_vcpus_max_from_extras(flavor.vcpus, extras)
+    if vcpus_max is None:
+        return None
+    return (flavor.vcpus, vcpus_max)
+
+
+@profiler.trace
+def server_vcpus(request, instance_id):
+    """Return the live vCPU info of a server.
+
+    :returns: dict with vcpus_current, vcpus_min and vcpus_max (None for a
+        static flavor), or None if the compute API is too old.
+    """
+    microversion = get_microversion(request, 'vertical_scaling')
+    if not microversion:
+        return None
+    resp = _nova.computeclient(request).get(
+        '/servers/%s' % instance_id,
+        microversion=_nova._microversion_string(microversion))
+    server = resp.json()['server']
+    return {key: server.get(key)
+            for key in ('vcpus_current', 'vcpus_min', 'vcpus_max')}
+
+
+@profiler.trace
+def server_set_vcpus(request, instance_id, vcpus):
+    """Change the vCPUs of a server of a vertical flavor, live."""
+    microversion = get_microversion(request, 'vertical_scaling')
+    if not microversion:
+        raise horizon_exceptions.NotAvailable(
+            _('The compute API does not support live vCPU changes '
+              '(microversion 2.105).'))
+    _nova.computeclient(request).post(
+        '/servers/%s/action' % instance_id,
+        json={'setVcpus': {'vcpus': int(vcpus)}},
+        microversion=_nova._microversion_string(microversion))
 
 
 @profiler.trace

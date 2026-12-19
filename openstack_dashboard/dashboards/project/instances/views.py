@@ -457,6 +457,49 @@ class ChangePasswordView(forms.ModalFormView):
         return {'instance_id': self.kwargs['instance_id']}
 
 
+class SetVcpusView(forms.ModalFormView):
+    form_class = project_forms.SetVcpusForm
+    template_name = 'project/instances/set_vcpus.html'
+    success_url = reverse_lazy('horizon:project:instances:index')
+    page_title = _("Change vCPUs")
+    submit_label = _("Change vCPUs")
+
+    @memoized.memoized_method
+    def get_object(self):
+        instance_id = self.kwargs['instance_id']
+        try:
+            info = api.nova.server_vcpus(self.request, instance_id)
+        except Exception:
+            info = None
+            exceptions.handle(self.request,
+                              _('Unable to retrieve the vCPUs of the '
+                                'instance.'),
+                              redirect=reverse(self.success_url))
+        if not info or not info.get('vcpus_max'):
+            msg = _('This instance does not use a vertical flavor '
+                    '(hw:vcpus_max), or the compute API does not support '
+                    'live vCPU changes.')
+            exceptions.handle(self.request, msg,
+                              redirect=reverse('horizon:project:instances:'
+                                               'index'))
+            raise exceptions.Http302(
+                reverse('horizon:project:instances:index'))
+        return info
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['instance_id'] = self.kwargs['instance_id']
+        context['vcpus'] = self.get_object()
+        return context
+
+    def get_initial(self):
+        info = self.get_object()
+        return {'instance_id': self.kwargs['instance_id'],
+                'vcpus_current': info['vcpus_current'],
+                'vcpus_min': info['vcpus_min'],
+                'vcpus_max': info['vcpus_max']}
+
+
 class DisassociateView(forms.ModalFormView):
     form_class = project_forms.Disassociate
     template_name = 'project/instances/disassociate.html'
@@ -544,6 +587,19 @@ class DetailView(tabs.TabView):
                                                'id': instance_id}
             exceptions.handle(self.request, msg, ignore=True)
 
+    def _get_vcpus(self, instance):
+        # Vertical scaling: vCPUs now and the live range (None if the
+        # compute API does not support it).
+        instance.vcpus_info = None
+        if not settings.OPENSTACK_NOVA_VERTICAL_SCALING:
+            return
+        try:
+            instance.vcpus_info = api.nova.server_vcpus(
+                self.request, instance.id)
+        except Exception:
+            LOG.debug('Unable to retrieve the vCPUs of instance %s',
+                      instance.id, exc_info=True)
+
     def _update_addresses(self, instance):
         if not settings.OPENSTACK_INSTANCE_RETRIEVE_IP_ADDRESSES:
             return
@@ -581,6 +637,7 @@ class DetailView(tabs.TabView):
             (self._get_flavor, [instance]),
             (self._get_security_groups, [instance]),
             (self._update_addresses, [instance]),
+            (self._get_vcpus, [instance]),
         )
 
         return instance

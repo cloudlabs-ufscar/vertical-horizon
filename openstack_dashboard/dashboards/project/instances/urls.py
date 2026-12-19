@@ -43,6 +43,8 @@ urlpatterns = [
             views.DecryptPasswordView.as_view(), name='decryptpassword'),
     re_path(INSTANCES % 'changepassword',
             views.ChangePasswordView.as_view(), name='changepassword'),
+    re_path(INSTANCES % 'set_vcpus',
+            views.SetVcpusView.as_view(), name='set_vcpus'),
     re_path(INSTANCES % 'disassociate',
             views.DisassociateView.as_view(), name='disassociate'),
     re_path(INSTANCES % 'attach_interface',

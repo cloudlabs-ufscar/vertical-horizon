@@ -192,6 +192,36 @@ class RescueInstance(policy.PolicyTargetMixin, tables.LinkAction):
         return instance.status in ACTIVE_STATES
 
 
+class SetVcpusLink(policy.PolicyTargetMixin, tables.LinkAction):
+    """Change the vCPUs of an instance of a vertical flavor, live."""
+    name = "set_vcpus"
+    verbose_name = _("Change vCPUs")
+    policy_rules = (("compute", "os_compute_api:servers:set_vcpus"),)
+    classes = ("btn-set-vcpus", "ajax-modal")
+    url = "horizon:project:instances:set_vcpus"
+
+    def get_link_url(self, datum):
+        instance_id = self.table.get_object_id(datum)
+        return urls.reverse(self.url, args=[instance_id])
+
+    def allowed(self, request, instance):
+        if (instance.status not in ACTIVE_STATES or
+                getattr(instance, "OS-EXT-STS:task_state", None)):
+            return False
+        if not api.nova.vertical_scaling_supported(request):
+            return False
+        flavor_id = (getattr(instance, 'flavor', None) or {}).get('id')
+        if not flavor_id:
+            full_flavor = getattr(instance, 'full_flavor', None)
+            flavor_id = getattr(full_flavor, 'id', None)
+        if not flavor_id:
+            return False
+        try:
+            return bool(api.nova.flavor_vcpus_limits(request, flavor_id))
+        except Exception:
+            return False
+
+
 class UnRescueInstance(tables.BatchAction):
     name = 'unrescue'
     classes = ("btn-unrescue",)
@@ -1349,7 +1379,7 @@ class InstancesTable(tables.DataTable):
                        ConsoleLink, LogLink,
                        RescueInstance, UnRescueInstance,
                        TogglePause, ToggleSuspend, ToggleShelve,
-                       ResizeLink, LockInstance, UnlockInstance,
+                       ResizeLink, SetVcpusLink, LockInstance, UnlockInstance,
                        SoftRebootInstance, RebootInstance,
                        MigrateInstance,
                        StopInstance, RebuildInstance, DeleteInstance)

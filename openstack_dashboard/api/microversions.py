@@ -40,6 +40,8 @@ MICROVERSION_FEATURES = {
         "rescue_instance_volume_based": ["2.87", "2.93"],
         "bdm2_volume_type": ["2.67", "2.96"],
         "live_migrate": ["2.30"],
+        # Vertical scaling fork: setVcpus action and vcpus_current/min/max
+        "vertical_scaling": ["2.105"],
     },
     "cinder": {
         "groups": ["3.27", "3.43", "3.48", "3.58"],
