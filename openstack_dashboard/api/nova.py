@@ -29,6 +29,7 @@ from novaclient import api_versions
 from novaclient import exceptions as nova_exceptions
 from novaclient.v2 import instance_action as nova_instance_action
 from novaclient.v2 import servers as nova_servers
+from openstack import exceptions as sdk_exceptions
 from openstack import utils as sdk_utils
 
 from horizon import exceptions as horizon_exceptions
@@ -453,6 +454,8 @@ def server_vcpus(request, instance_id):
     resp = _nova.computeclient(request).get(
         '/servers/%s' % instance_id,
         microversion=_nova._microversion_string(microversion))
+    # raw SDK proxy calls do not raise on HTTP errors
+    sdk_exceptions.raise_from_response(resp)
     server = resp.json()['server']
     return {key: server.get(key)
             for key in ('vcpus_current', 'vcpus_min', 'vcpus_max')}
@@ -466,10 +469,13 @@ def server_set_vcpus(request, instance_id, vcpus):
         raise horizon_exceptions.NotAvailable(
             _('The compute API does not support live vCPU changes '
               '(microversion 2.105).'))
-    _nova.computeclient(request).post(
+    resp = _nova.computeclient(request).post(
         '/servers/%s/action' % instance_id,
         json={'setVcpus': {'vcpus': int(vcpus)}},
         microversion=_nova._microversion_string(microversion))
+    # raw SDK proxy calls do not raise on HTTP errors: surface the 400/409
+    # (out of range, quota, no capacity on the host) to the user
+    sdk_exceptions.raise_from_response(resp)
 
 
 @profiler.trace
