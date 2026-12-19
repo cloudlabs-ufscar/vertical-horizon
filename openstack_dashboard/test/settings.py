@@ -138,6 +138,8 @@ OPENSTACK_NEUTRON_NETWORK['enable_quotas'] = False
 OPENSTACK_NEUTRON_NETWORK['enable_distributed_router'] = False
 
 OPENSTACK_HYPERVISOR_FEATURES['can_set_password'] = True
+# Vertical scaling makes extra API calls; its own tests enable it.
+OPENSTACK_NOVA_VERTICAL_SCALING = False
 
 LOGGING['loggers'].update(
     {

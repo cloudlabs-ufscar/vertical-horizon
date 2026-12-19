@@ -170,6 +170,51 @@ class DecryptPasswordInstanceForm(forms.SelfHandlingForm):
         return True
 
 
+class SetVcpusForm(forms.SelfHandlingForm):
+    """Change the vCPUs of an instance of a vertical flavor, live."""
+    instance_id = forms.CharField(widget=forms.HiddenInput())
+    vcpus = forms.ThemableChoiceField(
+        label=_("vCPUs"),
+        help_text=_("Number of vCPUs the instance will have. The change is "
+                    "made live, without reboot. The minimum is the vCPUs "
+                    "of the flavor (the instance boots with it) and the "
+                    "maximum is its hw:vcpus_max."))
+
+    def __init__(self, request, *args, **kwargs):
+        super().__init__(request, *args, **kwargs)
+        initial = kwargs.get('initial', {})
+        self.fields['instance_id'].initial = initial.get('instance_id')
+        vcpus_min = initial.get('vcpus_min') or 1
+        vcpus_max = initial.get('vcpus_max') or vcpus_min
+        current = initial.get('vcpus_current')
+        choices = []
+        for n in range(vcpus_min, vcpus_max + 1):
+            label = str(n)
+            if n == current:
+                label = _("%s (current)") % n
+            choices.append((str(n), label))
+        self.fields['vcpus'].choices = choices
+        if current:
+            self.fields['vcpus'].initial = str(current)
+
+    def handle(self, request, data):
+        instance_id = data['instance_id']
+        try:
+            api.nova.server_set_vcpus(request, instance_id, data['vcpus'])
+            messages.success(
+                request,
+                _('Request to change the vCPUs of instance %(id)s to '
+                  '%(vcpus)s has been submitted.') %
+                {'id': instance_id, 'vcpus': data['vcpus']})
+        except Exception:
+            redirect = reverse('horizon:project:instances:index')
+            exceptions.handle(request,
+                              _("Unable to change the vCPUs of the "
+                                "instance."),
+                              redirect=redirect)
+        return True
+
+
 class ChangePasswordInstanceForm(forms.SelfHandlingForm):
     instance_id = forms.CharField(widget=forms.HiddenInput())
     password = forms.RegexField(

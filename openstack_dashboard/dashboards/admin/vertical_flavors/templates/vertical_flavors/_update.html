@@ -1,0 +1,8 @@
+{% extends "horizon/common/_modal_form.html" %}
+{% load i18n %}
+
+{% block modal-body-right %}
+  <h3>{% trans "Description:" %}</h3>
+  <p>{% blocktrans trimmed %}Change the maximum vCPUs (<code>hw:vcpus_max</code>) and the Placement strategy of the flavor. The minimum is the flavor vcpus and cannot change.{% endblocktrans %}</p>
+  <p><strong>{% trans "Existing instances keep the limits they were created with: Nova stores a copy of the flavor in each instance. The new limits apply to instances created (or resized to this flavor) afterwards." %}</strong></p>
+{% endblock %}

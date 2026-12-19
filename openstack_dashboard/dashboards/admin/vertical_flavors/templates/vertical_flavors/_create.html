@@ -1,0 +1,9 @@
+{% extends "horizon/common/_modal_form.html" %}
+{% load i18n %}
+
+{% block modal-body-right %}
+  <h3>{% trans "Description:" %}</h3>
+  <p>{% blocktrans trimmed %}A vertical flavor lets instances change their number of vCPUs live, without reboot. Instances boot with the <strong>minimum</strong> vCPUs (the flavor vcpus) and can grow up to the <strong>maximum</strong> (the <code>hw:vcpus_max</code> extra spec) with the "Change vCPUs" instance action.{% endblocktrans %}</p>
+  <p>{% blocktrans trimmed %}With the <em>current</em> Placement strategy the compute host only reserves the vCPUs the instance has now, so growing can fail when the host is full. With <em>max</em> the maximum is always reserved.{% endblocktrans %}</p>
+  <p>{% blocktrans trimmed %}CPU pinning, realtime and more than one NUMA node are not supported with vertical flavors. The guest OS must bring hotplugged vCPUs online (udev rule).{% endblocktrans %}</p>
+{% endblock %}
