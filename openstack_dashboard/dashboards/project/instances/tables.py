@@ -1242,6 +1242,9 @@ TASK_DISPLAY_CHOICES = (
                                           "Shelving Offloading")),
     ("unshelving", pgettext_lazy("Task status of an Instance",
                                  "Unshelving")),
+    # vertical scaling (nova microversion 2.105)
+    ("setting_vcpus", pgettext_lazy("Task status of an Instance",
+                                    "Changing vCPUs")),
 )
 
 POWER_DISPLAY_CHOICES = (
