@@ -44,6 +44,18 @@ class SetVcpusTests(helpers.TestCase):
         self.assertEqual('3', res.context['form'].fields['vcpus'].initial)
 
     @helpers.create_mocks({api.nova: ('server_vcpus',)})
+    def test_get_warns_when_autocare_is_on(self):
+        server = self.servers.first()
+        self.mock_server_vcpus.return_value = {
+            'vcpus_current': 3, 'vcpus_min': 2, 'vcpus_max': 6,
+            'autocare': True}
+        res = self.client.get(self._url(server))
+        self.assertContains(res, 'Autocare is on')
+        self.mock_server_vcpus.return_value['autocare'] = False
+        res = self.client.get(self._url(server))
+        self.assertNotContains(res, 'Autocare is on')
+
+    @helpers.create_mocks({api.nova: ('server_vcpus',)})
     def test_get_static_flavor_redirects(self):
         server = self.servers.first()
         self.mock_server_vcpus.return_value = {
@@ -121,3 +133,66 @@ class SetVcpusLinkTests(helpers.TestCase):
     def test_not_allowed_when_disabled(self, mock_feat):
         self.assertFalse(self._allowed(self._server()))
         mock_feat.assert_not_called()
+
+
+class AutocareActionsTests(helpers.TestCase):
+
+    def _server(self, autocare=None, status='ACTIVE'):
+        server = self.servers.first()
+        server.status = status
+        setattr(server, 'OS-EXT-STS:task_state', None)
+        server.flavor = {'id': 'v1'}
+        server.metadata = {} if autocare is None else {'autocare': autocare}
+        return server
+
+    def _allowed(self, cls, server):
+        return cls().allowed(mock.Mock(), server)
+
+    @override_settings(OPENSTACK_NOVA_VERTICAL_SCALING=True)
+    @mock.patch.object(api.nova, 'flavor_vcpus_limits', return_value=(2, 6))
+    @mock.patch.object(api.nova, 'is_feature_available', return_value=True)
+    def test_enable_shown_only_when_off(self, mock_feat, mock_limits):
+        self.assertTrue(self._allowed(tables.EnableAutocare, self._server()))
+        self.assertTrue(self._allowed(tables.EnableAutocare,
+                                      self._server('false')))
+        self.assertFalse(self._allowed(tables.EnableAutocare,
+                                       self._server('true')))
+        # also for a stopped instance: Autocare applies when it runs
+        self.assertTrue(self._allowed(tables.EnableAutocare,
+                                      self._server(status='SHUTOFF')))
+
+    @override_settings(OPENSTACK_NOVA_VERTICAL_SCALING=True)
+    @mock.patch.object(api.nova, 'flavor_vcpus_limits', return_value=None)
+    @mock.patch.object(api.nova, 'is_feature_available', return_value=True)
+    def test_enable_needs_vertical_flavor(self, mock_feat, mock_limits):
+        self.assertFalse(self._allowed(tables.EnableAutocare,
+                                       self._server()))
+
+    @override_settings(OPENSTACK_NOVA_VERTICAL_SCALING=False)
+    def test_enable_hidden_when_feature_off(self):
+        self.assertFalse(self._allowed(tables.EnableAutocare,
+                                       self._server()))
+
+    def test_disable_shown_only_when_on(self):
+        self.assertTrue(self._allowed(tables.DisableAutocare,
+                                      self._server('true')))
+        self.assertFalse(self._allowed(tables.DisableAutocare,
+                                       self._server()))
+        self.assertFalse(self._allowed(tables.DisableAutocare,
+                                       self._server('no')))
+
+    @mock.patch.object(api.nova, 'server_autocare_set')
+    def test_actions_call_api(self, mock_set):
+        request = mock.Mock()
+        tables.EnableAutocare().action(request, 'sid')
+        mock_set.assert_called_with(request, 'sid', True)
+        tables.DisableAutocare().action(request, 'sid')
+        mock_set.assert_called_with(request, 'sid', False)
+
+    def test_actions_in_project_and_admin_tables(self):
+        from openstack_dashboard.dashboards.admin.instances import (
+            tables as admin_tables)
+        for table in (tables.InstancesTable, admin_tables.AdminInstancesTable):
+            names = [a.name for a in table._meta.row_actions]
+            self.assertIn('enable_autocare', names)
+            self.assertIn('disable_autocare', names)

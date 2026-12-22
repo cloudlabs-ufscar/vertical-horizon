@@ -31,6 +31,7 @@ from novaclient.v2 import instance_action as nova_instance_action
 from novaclient.v2 import servers as nova_servers
 from openstack import exceptions as sdk_exceptions
 from openstack import utils as sdk_utils
+from oslo_utils import strutils
 
 from horizon import exceptions as horizon_exceptions
 from horizon.utils import memoized
@@ -457,8 +458,30 @@ def server_vcpus(request, instance_id):
     # raw SDK proxy calls do not raise on HTTP errors
     sdk_exceptions.raise_from_response(resp)
     server = resp.json()['server']
-    return {key: server.get(key)
+    info = {key: server.get(key)
             for key in ('vcpus_current', 'vcpus_min', 'vcpus_max')}
+    info['autocare'] = server_autocare_enabled(server.get('metadata'))
+    return info
+
+
+def server_autocare_enabled(metadata):
+    """Whether nova Autocare is on, from the server metadata."""
+    value = (metadata or {}).get(settings.OPENSTACK_NOVA_AUTOCARE_METADATA_KEY)
+    return strutils.bool_from_string(value, default=False)
+
+
+@profiler.trace
+def server_autocare_set(request, instance_id, enabled):
+    """Turn nova Autocare on or off for a server (its metadata key).
+
+    With Autocare on, nova-compute applies the vCPU decisions of sleepcycle
+    to the server by itself (vertical flavors only).
+    """
+    key = settings.OPENSTACK_NOVA_AUTOCARE_METADATA_KEY
+    if enabled:
+        server_metadata_update(request, instance_id, {key: 'true'})
+    else:
+        server_metadata_delete(request, instance_id, [key])
 
 
 @profiler.trace

@@ -173,6 +173,8 @@ class AdminInstancesTable(tables.DataTable):
                        project_tables.ToggleShelve,
                        project_tables.MigrateInstance,
                        LiveMigrateInstance,
+                       project_tables.EnableAutocare,
+                       project_tables.DisableAutocare,
                        project_tables.SoftRebootInstance,
                        project_tables.RebootInstance,
                        project_tables.RebuildInstance,

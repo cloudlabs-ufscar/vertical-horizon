@@ -661,9 +661,11 @@ class VerticalScalingApiTests(test.APIMockTestCase):
     def test_server_vcpus(self, mock_microversion, mock_compute):
         mock_compute.return_value.get.return_value = self._response(
             200, {'server': {'vcpus_current': 3, 'vcpus_min': 2,
-                             'vcpus_max': 8, 'name': 'x'}})
+                             'vcpus_max': 8, 'name': 'x',
+                             'metadata': {'autocare': 'true'}}})
         self.assertEqual(
-            {'vcpus_current': 3, 'vcpus_min': 2, 'vcpus_max': 8},
+            {'vcpus_current': 3, 'vcpus_min': 2, 'vcpus_max': 8,
+             'autocare': True},
             api.nova.server_vcpus(self.request, 'sid'))
         mock_compute.return_value.get.assert_called_once_with(
             '/servers/sid', microversion='2.105')
@@ -694,6 +696,29 @@ class VerticalScalingApiTests(test.APIMockTestCase):
     def test_server_set_vcpus_api_too_old(self, mock_microversion):
         self.assertRaises(horizon_exceptions.NotAvailable,
                           api.nova.server_set_vcpus, self.request, 'sid', 4)
+
+    def test_server_autocare_enabled(self):
+        for metadata, expected in (({'autocare': 'true'}, True),
+                                   ({'autocare': 'Yes'}, True),
+                                   ({'autocare': '1'}, True),
+                                   ({'autocare': 'false'}, False),
+                                   ({}, False), (None, False)):
+            self.assertEqual(expected,
+                             api.nova.server_autocare_enabled(metadata))
+
+    @override_settings(OPENSTACK_NOVA_AUTOCARE_METADATA_KEY='care')
+    def test_server_autocare_enabled_custom_key(self):
+        self.assertTrue(api.nova.server_autocare_enabled({'care': 'on'}))
+        self.assertFalse(api.nova.server_autocare_enabled(
+            {'autocare': 'true'}))
+
+    @mock.patch.object(api._nova, 'novaclient')
+    def test_server_autocare_set(self, mock_novaclient):
+        servers = mock_novaclient.return_value.servers
+        api.nova.server_autocare_set(self.request, 'sid', True)
+        servers.set_meta.assert_called_once_with('sid', {'autocare': 'true'})
+        api.nova.server_autocare_set(self.request, 'sid', False)
+        servers.delete_meta.assert_called_once_with('sid', ['autocare'])
 
     def test_flavor_vcpus_max_from_extras(self):
         self.assertEqual(8, api.nova.flavor_vcpus_max_from_extras(

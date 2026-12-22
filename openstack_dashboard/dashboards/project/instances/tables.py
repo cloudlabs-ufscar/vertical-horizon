@@ -208,18 +208,98 @@ class SetVcpusLink(policy.PolicyTargetMixin, tables.LinkAction):
         if (instance.status not in ACTIVE_STATES or
                 getattr(instance, "OS-EXT-STS:task_state", None)):
             return False
-        if not api.nova.vertical_scaling_supported(request):
+        return is_vertical_instance(request, instance)
+
+
+def is_vertical_instance(request, instance):
+    """Whether the instance has a vertical flavor (hw:vcpus_max)."""
+    if not api.nova.vertical_scaling_supported(request):
+        return False
+    flavor_id = (getattr(instance, 'flavor', None) or {}).get('id')
+    if not flavor_id:
+        full_flavor = getattr(instance, 'full_flavor', None)
+        flavor_id = getattr(full_flavor, 'id', None)
+    if not flavor_id:
+        return False
+    try:
+        return bool(api.nova.flavor_vcpus_limits(request, flavor_id))
+    except Exception:
+        return False
+
+
+def autocare_enabled(instance):
+    return api.nova.server_autocare_enabled(
+        getattr(instance, 'metadata', None))
+
+
+class EnableAutocare(policy.PolicyTargetMixin, tables.BatchAction):
+    """Let nova scale the vCPUs of the instance by itself (sleepcycle)."""
+    name = "enable_autocare"
+    classes = ("btn-enable-autocare",)
+    help_text = _("Nova will change the vCPUs of the instance by itself, "
+                  "within the limits of its flavor, following the load "
+                  "measured by sleepcycle.")
+    policy_rules = (("compute", "os_compute_api:server-metadata:create"),)
+
+    @staticmethod
+    def action_present(count):
+        return ngettext_lazy(
+            "Enable Autocare",
+            "Enable Autocare",
+            count
+        )
+
+    @staticmethod
+    def action_past(count):
+        return ngettext_lazy(
+            "Enabled Autocare",
+            "Enabled Autocare",
+            count
+        )
+
+    def allowed(self, request, instance=None):
+        if instance is None:
+            return True
+        if is_deleting(instance) or autocare_enabled(instance):
             return False
-        flavor_id = (getattr(instance, 'flavor', None) or {}).get('id')
-        if not flavor_id:
-            full_flavor = getattr(instance, 'full_flavor', None)
-            flavor_id = getattr(full_flavor, 'id', None)
-        if not flavor_id:
-            return False
-        try:
-            return bool(api.nova.flavor_vcpus_limits(request, flavor_id))
-        except Exception:
-            return False
+        return is_vertical_instance(request, instance)
+
+    def action(self, request, obj_id):
+        api.nova.server_autocare_set(request, obj_id, True)
+
+
+class DisableAutocare(policy.PolicyTargetMixin, tables.BatchAction):
+    """Stop nova from scaling the vCPUs of the instance by itself."""
+    name = "disable_autocare"
+    classes = ("btn-disable-autocare",)
+    help_text = _("Nova will stop changing the vCPUs of the instance by "
+                  "itself; they stay as they are now.")
+    policy_rules = (("compute", "os_compute_api:server-metadata:delete"),)
+
+    @staticmethod
+    def action_present(count):
+        return ngettext_lazy(
+            "Disable Autocare",
+            "Disable Autocare",
+            count
+        )
+
+    @staticmethod
+    def action_past(count):
+        return ngettext_lazy(
+            "Disabled Autocare",
+            "Disabled Autocare",
+            count
+        )
+
+    def allowed(self, request, instance=None):
+        if instance is None:
+            return True
+        # always allowed when on, even if the flavor is no longer vertical
+        return not is_deleting(instance) and autocare_enabled(instance)
+
+    def action(self, request, obj_id):
+        api.nova.server_autocare_set(request, obj_id, False)
 
 
 class UnRescueInstance(tables.BatchAction):
@@ -1382,7 +1462,8 @@ class InstancesTable(tables.DataTable):
                        ConsoleLink, LogLink,
                        RescueInstance, UnRescueInstance,
                        TogglePause, ToggleSuspend, ToggleShelve,
-                       ResizeLink, SetVcpusLink, LockInstance, UnlockInstance,
+                       ResizeLink, SetVcpusLink, EnableAutocare,
+                       DisableAutocare, LockInstance, UnlockInstance,
                        SoftRebootInstance, RebootInstance,
                        MigrateInstance,
                        StopInstance, RebuildInstance, DeleteInstance)
