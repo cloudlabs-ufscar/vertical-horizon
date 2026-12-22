@@ -11,6 +11,7 @@ ação nas instâncias para mudar as vCPUs ao vivo. Segue a seção 9.2 do
 | `2427d7d31` | Painel, ação, detalhe da instância, API, configurações, testes |
 | `271720527` | Correção: erros HTTP do `setVcpus` passam a aparecer para o usuário |
 | `d1bb0e6a4` | Rótulo "Changing vCPUs" para o estado de tarefa `setting_vcpus` |
+| branch `feature/autocare-toggle` | Toggle de Autocare (Enable/Disable) nas instâncias, linha no detalhe, aviso no Change vCPUs |
 
 ## 1. O que mudou, como e por quê
 
@@ -32,6 +33,26 @@ mostra `N vCPU now (min X, max Y, changed live)`.
 
 **Por quê.** O guia pede que a ação só apareça para instâncias verticais e
 quando a política permite, para não confundir quem usa flavors estáticos.
+
+### 1.1.1 Toggle de **Autocare**
+
+**O quê.** Ações **Enable Autocare** / **Disable Autocare** nas instâncias
+(Project → Compute → Instances e Admin → Compute → Instances; também em lote,
+selecionando várias). Com o Autocare ligado, o nova-compute muda as vCPUs da
+instância sozinho, dentro dos limites do flavor, seguindo as decisões do
+sleepcycle (ver `tools/sleepcycle/README.md` no repositório nova). O detalhe
+da instância mostra a linha **Autocare** (On/Off) e o formulário **Change
+vCPUs** avisa que, com o Autocare ligado, o Nova pode mudar as vCPUs de novo.
+
+**Como.** O Autocare é o metadata `autocare=true` da instância
+(`OPENSTACK_NOVA_AUTOCARE_METADATA_KEY`, que deve ser igual ao
+`[autocare] metadata_key` do nova). `api.nova.server_autocare_set()` grava ou
+apaga a chave; `server_autocare_enabled()` lê. **Enable** só aparece para
+instâncias de flavor vertical com o Autocare desligado; **Disable**, para as
+que o têm ligado (mesmo que o flavor deixe de ser vertical). Políticas:
+`os_compute_api:server-metadata:create` e `:delete`. Pela CLI, o equivalente é
+`openstack server set --property autocare=true <vm>` /
+`openstack server unset --property autocare <vm>`.
 
 ### 1.2 Admin → Compute → **Vertical Flavors**
 
@@ -81,6 +102,7 @@ para o usuário.
 | Configuração (`local_settings.py`) | Padrão | Efeito |
 |---|---|---|
 | `OPENSTACK_NOVA_VERTICAL_SCALING` | `True` | liga a ação, a linha de vCPUs no detalhe e o painel |
+| `OPENSTACK_NOVA_AUTOCARE_METADATA_KEY` | `autocare` | chave de metadata do Autocare (igual ao `[autocare] metadata_key` do nova) |
 | `VERTICAL_SCALING_MAX_VCPUS` | `0` (sem limite) | teto aceito no formulário (espelha `[compute] max_vcpus_per_instance` do Nova) |
 
 Políticas: `os_compute_api:servers:set_vcpus` (padrão

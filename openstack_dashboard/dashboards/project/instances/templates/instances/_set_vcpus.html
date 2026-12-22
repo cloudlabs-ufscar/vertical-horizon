@@ -17,6 +17,9 @@
 <div class="right">
   <p>{% blocktrans with current=vcpus.vcpus_current min=vcpus.vcpus_min max=vcpus.vcpus_max %}The instance has {{ current }} vCPUs now and can have from {{ min }} to {{ max }} vCPUs live, without reboot.{% endblocktrans %}</p>
   <p>{% trans "Growing fails if the project quota of cores or the capacity of the compute host is exceeded. The guest OS must bring the new vCPUs online (udev rule for CPU hotplug)." %}</p>
+  {% if vcpus.autocare %}
+  <div class="alert alert-warning">{% trans "Autocare is on: nova changes the vCPUs of this instance by itself, following its load, and may change them again after this. Disable Autocare to keep a fixed number of vCPUs." %}</div>
+  {% endif %}
 </div>
 {% endblock %}
 

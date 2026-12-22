@@ -72,6 +72,12 @@
       <dt>{% trans "vCPUs" %}</dt>
       {% if instance.vcpus_info and instance.vcpus_info.vcpus_max %}
       <dd>{% blocktrans with current=instance.vcpus_info.vcpus_current min=instance.vcpus_info.vcpus_min max=instance.vcpus_info.vcpus_max %}{{ current }} vCPU now (min {{ min }}, max {{ max }}, changed live){% endblocktrans %}</dd>
+      <dt>{% trans "Autocare" %}</dt>
+      {% if instance.vcpus_info.autocare %}
+      <dd>{% trans "On: nova scales the vCPUs by itself (sleepcycle)" %}</dd>
+      {% else %}
+      <dd>{% trans "Off" %}</dd>
+      {% endif %}
       {% else %}
       <dd>{{ instance.full_flavor.vcpus }} {% trans "vCPU" %}</dd>
       {% endif %}

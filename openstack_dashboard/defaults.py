@@ -483,6 +483,11 @@ OPENSTACK_INSTANCE_RETRIEVE_IP_ADDRESSES = True
 # supports the microversion.
 OPENSTACK_NOVA_VERTICAL_SCALING = True
 
+# Instance metadata key that turns nova Autocare on for an instance (nova
+# scales its vCPUs by itself from sleepcycle's decisions). Must match nova.conf
+# [autocare] metadata_key on the compute nodes.
+OPENSTACK_NOVA_AUTOCARE_METADATA_KEY = 'autocare'
+
 # Optional cap of the maximum vCPUs accepted by the "Vertical Flavors" panel,
 # mirroring nova's [compute] max_vcpus_per_instance (0: no cap).
 VERTICAL_SCALING_MAX_VCPUS = 0
